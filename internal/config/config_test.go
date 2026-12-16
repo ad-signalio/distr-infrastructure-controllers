@@ -99,7 +99,9 @@ func TestFromEnvStateBackendURL(t *testing.T) {
 		g.Expect(cfg.StateBackend).To(Equal(&want), url)
 	}
 
-	for _, url := range []string{"acme-state/byoc", "gs://acme-state/byoc", "s3:///byoc", "s3://acme-state/byoc?region=eu-central-1"} {
+	for _, url := range []string{
+		"acme-state/byoc", "gs://acme-state/byoc", "s3:///byoc", "s3://acme-state/byoc?region=eu-central-1",
+	} {
 		_, err := FromEnv(lookup(map[string]string{"INSTANCE_NAME": "acme-prod", "STATE_BACKEND_URL": url}))
 		g.Expect(err).To(MatchError(ContainSubstring("STATE_BACKEND_URL must look like s3://")), url)
 	}
