@@ -129,6 +129,9 @@ func run(ctx context.Context, cfg *config.Config, logger *zap.Logger) error {
 		zap.String("module", moduleDigest),
 		zap.String("dataDir", dataStore.Dir()),
 	}
+	if cfg.StateBackend != nil {
+		fields = append(fields, zap.Stringer("state", cfg.StateBackend))
+	}
 	if cfg.ProviderMirror != "" {
 		fields = append(fields, zap.String("providerMirror", cfg.ProviderMirror))
 	}

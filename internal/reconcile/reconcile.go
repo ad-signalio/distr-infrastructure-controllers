@@ -142,7 +142,7 @@ func (r *Reconciler) reconcile(
 	}
 
 	r.logger.Info("initializing the working directory")
-	if err := r.tofu.Init(ctx, r.store.StatePath()); err != nil {
+	if err := r.tofu.Init(ctx, r.backend()); err != nil {
 		return status.ResultFailed, nil, err
 	}
 
@@ -198,6 +198,14 @@ func (r *Reconciler) reconcile(
 	return status.ResultSucceeded, changes, nil
 }
 
+// backend keeps the state in the data directory, unless STATE_BACKEND_URL points it at S3.
+func (r *Reconciler) backend() tofu.Backend {
+	if b := r.cfg.StateBackend; b != nil {
+		return tofu.S3Backend(b.Bucket, b.Key)
+	}
+	return tofu.LocalBackend(r.store.StatePath())
+}
+
 // showPlan logs the plan for a review. With APPLY_MODE=plan a destroy is still applied, since DESTROY_CONFIRM
 // is its confirmation, but the logs show what it removes.
 func (r *Reconciler) showPlan(ctx context.Context, planFile string) {
@@ -215,7 +223,7 @@ func (r *Reconciler) showPlan(ctx context.Context, planFile string) {
 
 func (r *Reconciler) explainChanges(persisted store.Persisted) {
 	switch {
-	case persisted.LastAppliedVersion == "" && !r.store.StateExists():
+	case persisted.LastAppliedVersion == "" && r.cfg.StateBackend == nil && !r.store.StateExists():
 		r.logger.Info(fmt.Sprintf("provisioning instance %s for the first time", r.cfg.InstanceName))
 	case persisted.LastAppliedVersion == "":
 		return

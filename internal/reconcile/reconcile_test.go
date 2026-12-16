@@ -180,6 +180,26 @@ func TestReconcileRequiresLocalBackend(t *testing.T) {
 	g.Expect(run.Error).To(ContainSubstring(`backend "local" {}`))
 }
 
+func TestReconcileStoresTheStateInS3(t *testing.T) {
+	g := NewWithT(t)
+	f := newFixture(t, config.Config{
+		StateBackend: &config.StateBackend{Bucket: "acme-state", Key: "acme-prod/terraform.tfstate"},
+	}, "FAKE_TOFU_PLAN=changes")
+
+	run := f.reconciler.Reconcile(context.Background())
+	g.Expect(run.Error).To(BeEmpty())
+	g.Expect(run.Result).To(Equal(status.ResultSucceeded))
+	g.Expect(filepath.Join(f.store.ModuleDir(), "backend_override.tf")).To(BeAnExistingFile())
+	g.Expect(f.store.StateExists()).To(BeFalse())
+	// Without a local state the controller cannot tell a first apply from one after the data volume was lost.
+	g.Expect(f.logs.FilterMessageSnippet("for the first time").Len()).To(BeZero())
+
+	f.cfg.StateBackend = nil
+	run = f.reconciler.Reconcile(context.Background())
+	g.Expect(run.Result).To(Equal(status.ResultSucceeded))
+	g.Expect(filepath.Join(f.store.ModuleDir(), "backend_override.tf")).NotTo(BeAnExistingFile())
+}
+
 func TestReconcileDestroyNeedsTheInstanceName(t *testing.T) {
 	g := NewWithT(t)
 	f := newFixture(t, config.Config{DestroyConfirm: "yes"}, "FAKE_TOFU_PLAN=changes")

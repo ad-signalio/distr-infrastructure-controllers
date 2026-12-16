@@ -39,16 +39,22 @@ func fakeInit(args []string) int {
 		fmt.Fprintln(os.Stderr, "Error: Failed to query available provider packages")
 		return 1
 	}
-	var statePath string
+	backendConfig := map[string]any{}
 	for _, arg := range args {
-		if path, ok := strings.CutPrefix(arg, "-backend-config=path="); ok {
-			statePath = path
+		if kv, ok := strings.CutPrefix(arg, "-backend-config="); ok {
+			key, value, _ := strings.Cut(kv, "=")
+			backendConfig[key] = value
 		}
 	}
 	if os.Getenv("FAKE_TOFU_NO_BACKEND") != "" {
 		return 0
 	}
-	meta := map[string]any{"backend": map[string]any{"type": "local", "config": map[string]any{"path": statePath}}}
+	backendType := "local"
+	if override, err := os.ReadFile("backend_override.tf"); err == nil {
+		backendType = strings.Split(string(override), `"`)[1]
+	}
+	statePath, _ := backendConfig["path"].(string)
+	meta := map[string]any{"backend": map[string]any{"type": backendType, "config": backendConfig}}
 	data, err := json.Marshal(meta)
 	if err != nil {
 		return 1
@@ -85,8 +91,9 @@ func fakeApply() int {
 		fmt.Println(`{"type":"diagnostic","diagnostic":{"severity":"error","summary":"quota exceeded"}}`)
 		return 1
 	}
-	statePath, _ := os.ReadFile("state-path")
-	_ = os.WriteFile(string(statePath), []byte(`{"version":4}`), 0o600)
+	if statePath, _ := os.ReadFile("state-path"); len(statePath) > 0 {
+		_ = os.WriteFile(string(statePath), []byte(`{"version":4}`), 0o600)
+	}
 	fmt.Println(`{"type":"apply_complete","hook":{"resource":{"addr":"random_pet.cluster"},"action":"create"}}`)
 	fmt.Println(`{"type":"change_summary","changes":{"add":1,"change":0,"remove":0,"operation":"apply"}}`)
 	return 0

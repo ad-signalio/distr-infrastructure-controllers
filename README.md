@@ -10,7 +10,7 @@ The controllers in this repository are deployed like any other Distr application
 
 The OpenTofu controller provisions the infrastructure of a Bring Your Own Cloud installation with OpenTofu.
 The infrastructure is just a Terraform configuration baked into the controller image, and its state lives
-in a persistent volume.
+in a persistent volume or in an S3 bucket.
 
 When it starts, the controller copies the configuration into its data volume, next to the state. Then it
 plans and applies the configuration every `RECONCILE_INTERVAL` and logs each step, so the deployment logs in
@@ -94,6 +94,7 @@ Compose file and the chart with it.
 | `RECONCILE_INTERVAL`                     | `15m`                  | Time between two runs                                                                        |
 | `RETRY_INTERVAL`                         | `2m`                   | Time before the next run after a failed run                                                  |
 | `STATE_ENCRYPTION_PASSPHRASE`            |                        | Encrypts the state and the plans, at least 16 characters                                     |
+| `STATE_BACKEND_URL`                      |                        | `s3://<bucket>/<path>` to store the state in S3 instead of the data volume                   |
 | `DESTROY_CONFIRM`                        |                        | Set to `INSTANCE_NAME` to destroy all infrastructure                                         |
 | `HEALTH_ADDR`                            | `:8686`                | Address of `/healthz` and `/readyz`, by default on a port Distr doesn't use                  |
 | `LOG_LEVEL`, `LOG_FORMAT`                | `info`, `console`      | `debug`, `info`, `warn`, `error`; `console` or `json`                                        |
@@ -111,6 +112,16 @@ changed variables or drift.
 OpenTofu caches the providers in the data volume, so it downloads each provider version only once, even
 across restarts. The controller removes versions the configuration no longer uses. The AWS provider alone
 takes about 800 MB, so size the volume accordingly.
+
+### Keeping the state in S3
+
+The state in the data volume is lost with the volume, and with it the means to upgrade or destroy the
+infrastructure. Set `STATE_BACKEND_URL=s3://<bucket>/<path>` to store the state at
+`<path>/terraform.tfstate` in an S3 bucket instead. OpenTofu locks it with a lock file next to it. The
+configuration keeps its empty `backend "local" {}` block, which the controller replaces with an S3 backend.
+Set `AWS_REGION` to the region of the bucket. `STATE_ENCRYPTION_PASSPHRASE` encrypts the state in S3 as well.
+Create the bucket with versioning before you deploy, since the controller only reads and writes the state.
+The controller does not move an existing state from the data volume into S3.
 
 `/healthz` reports whether the controller is alive, and `/readyz` whether its last run succeeded. So a failed
 run shows up in Distr as an unhealthy deployment.
