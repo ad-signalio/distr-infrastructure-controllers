@@ -37,7 +37,7 @@ func (b *StateBackend) String() string {
 	return "s3://" + b.Bucket + "/" + b.Key
 }
 
-// stateFileName is appended to the path of STATE_BACKEND_URL, like the local backend names its file.
+// stateFileName follows the instance name in the key of the state in S3, like the local backend names its file.
 const stateFileName = "terraform.tfstate"
 
 // minPassphraseLength is the minimum OpenTofu accepts for the pbkdf2 key provider.
@@ -118,7 +118,7 @@ func FromEnv(lookup func(string) (string, bool)) (*Config, error) {
 		p.fail(fmt.Sprintf("STATE_ENCRYPTION_PASSPHRASE must be at least %d characters long", minPassphraseLength))
 	}
 	if v := p.string("STATE_BACKEND_URL", ""); v != "" {
-		backend, err := parseStateBackendURL(v)
+		backend, err := parseStateBackendURL(v, cfg.InstanceName)
 		if err != nil {
 			p.fail(err.Error())
 		}
@@ -137,13 +137,16 @@ func FromEnv(lookup func(string) (string, bool)) (*Config, error) {
 	return &cfg, nil
 }
 
-// parseStateBackendURL parses s3://<bucket>/<prefix> into the bucket and the key of the state file under prefix.
-func parseStateBackendURL(v string) (*StateBackend, error) {
+// parseStateBackendURL parses s3://<bucket>/<path> into the bucket and the key <path>/<instance>/terraform.tfstate.
+// The instance name in the key keeps two installations that share a URL from sharing a state.
+func parseStateBackendURL(v, instanceName string) (*StateBackend, error) {
 	u, err := url.Parse(v)
-	if err != nil || u.Scheme != "s3" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Scheme != "s3" || u.Host == "" || u.Port() != "" || u.User != nil || u.RawQuery != "" ||
+		u.Fragment != "" {
 		return nil, fmt.Errorf("STATE_BACKEND_URL must look like s3://<bucket>/<path>, got %q", v)
 	}
-	return &StateBackend{Bucket: u.Host, Key: path.Join(strings.Trim(u.Path, "/"), stateFileName)}, nil
+	key := path.Join(strings.Trim(u.Path, "/"), instanceName, stateFileName)
+	return &StateBackend{Bucket: u.Host, Key: key}, nil
 }
 
 type parser struct {

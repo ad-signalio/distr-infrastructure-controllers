@@ -90,9 +90,10 @@ func TestFromEnvStateBackendURL(t *testing.T) {
 	g.Expect(cfg.StateBackend).To(BeNil())
 
 	for url, want := range map[string]StateBackend{
-		"s3://acme-state":                 {Bucket: "acme-state", Key: "terraform.tfstate"},
-		"s3://acme-state/":                {Bucket: "acme-state", Key: "terraform.tfstate"},
-		"s3://acme-state/byoc/acme-prod/": {Bucket: "acme-state", Key: "byoc/acme-prod/terraform.tfstate"},
+		"s3://acme-state":            {Bucket: "acme-state", Key: "acme-prod/terraform.tfstate"},
+		"s3://acme-state/":           {Bucket: "acme-state", Key: "acme-prod/terraform.tfstate"},
+		"s3://acme-state/byoc/":      {Bucket: "acme-state", Key: "byoc/acme-prod/terraform.tfstate"},
+		"s3://acme.state.eu/a/b%20c": {Bucket: "acme.state.eu", Key: "a/b c/acme-prod/terraform.tfstate"},
 	} {
 		cfg, err := FromEnv(lookup(map[string]string{"INSTANCE_NAME": "acme-prod", "STATE_BACKEND_URL": url}))
 		g.Expect(err).NotTo(HaveOccurred(), url)
@@ -101,6 +102,7 @@ func TestFromEnvStateBackendURL(t *testing.T) {
 
 	for _, url := range []string{
 		"acme-state/byoc", "gs://acme-state/byoc", "s3:///byoc", "s3://acme-state/byoc?region=eu-central-1",
+		"s3://acme-state:443/byoc", "s3://<StateBackendUrl output>/byoc-infra",
 	} {
 		_, err := FromEnv(lookup(map[string]string{"INSTANCE_NAME": "acme-prod", "STATE_BACKEND_URL": url}))
 		g.Expect(err).To(MatchError(ContainSubstring("STATE_BACKEND_URL must look like s3://")), url)

@@ -94,7 +94,7 @@ Compose file and the chart with it.
 | `RECONCILE_INTERVAL`                     | `15m`                  | Time between two runs                                                                        |
 | `RETRY_INTERVAL`                         | `2m`                   | Time before the next run after a failed run                                                  |
 | `STATE_ENCRYPTION_PASSPHRASE`            |                        | Encrypts the state and the plans, at least 16 characters                                     |
-| `STATE_BACKEND_URL`                      |                        | `s3://<bucket>/<path>` to store the state in S3 instead of the data volume                   |
+| `STATE_BACKEND_URL`                      |                        | `s3://<bucket>/<path>` to store the state in S3 under `<path>/<INSTANCE_NAME>/`             |
 | `DESTROY_CONFIRM`                        |                        | Set to `INSTANCE_NAME` to destroy all infrastructure                                         |
 | `HEALTH_ADDR`                            | `:8686`                | Address of `/healthz` and `/readyz`, by default on a port Distr doesn't use                  |
 | `LOG_LEVEL`, `LOG_FORMAT`                | `info`, `console`      | `debug`, `info`, `warn`, `error`; `console` or `json`                                        |
@@ -116,12 +116,16 @@ takes about 800 MB, so size the volume accordingly.
 ### Keeping the state in S3
 
 The state in the data volume is lost with the volume, and with it the means to upgrade or destroy the
-infrastructure. Set `STATE_BACKEND_URL=s3://<bucket>/<path>` to store the state at
-`<path>/terraform.tfstate` in an S3 bucket instead. OpenTofu locks it with a lock file next to it. The
+infrastructure. Set `STATE_BACKEND_URL=s3://<bucket>/<path>` to store the state in an S3 bucket instead. The
+controller appends `INSTANCE_NAME` to the path, so the state is at `<path>/<INSTANCE_NAME>/terraform.tfstate`
+and installations that share a URL never share a state. OpenTofu locks it with a lock file next to it. The
 configuration keeps its empty `backend "local" {}` block, which the controller replaces with an S3 backend.
 Set `AWS_REGION` to the region of the bucket. `STATE_ENCRYPTION_PASSPHRASE` encrypts the state in S3 as well.
 Create the bucket with versioning before you deploy, since the controller only reads and writes the state.
-The controller does not move an existing state from the data volume into S3.
+
+The controller does not move a state between the data volume and S3. Once an apply has stored the state in one
+place, a run that would use another fails instead of planning to create all infrastructure again. If a host is
+lost during a run, its lock stays in S3 and the logs name the lock file to delete.
 
 `/healthz` reports whether the controller is alive, and `/readyz` whether its last run succeeded. So a failed
 run shows up in Distr as an unhealthy deployment.

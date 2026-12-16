@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -49,9 +50,18 @@ func fakeInit(args []string) int {
 	if os.Getenv("FAKE_TOFU_NO_BACKEND") != "" {
 		return 0
 	}
+	// Like OpenTofu, record use_lockfile as a JSON boolean.
+	if v, ok := backendConfig["use_lockfile"]; ok {
+		backendConfig["use_lockfile"] = v == "true"
+	}
+	if bucket := os.Getenv("FAKE_TOFU_BACKEND_BUCKET"); bucket != "" {
+		backendConfig["bucket"] = bucket
+	}
 	backendType := "local"
 	if override, err := os.ReadFile("backend_override.tf"); err == nil {
-		backendType = strings.Split(string(override), `"`)[1]
+		if m := backendTypePattern.FindSubmatch(override); m != nil {
+			backendType = string(m[1])
+		}
 	}
 	statePath, _ := backendConfig["path"].(string)
 	meta := map[string]any{"backend": map[string]any{"type": backendType, "config": backendConfig}}
@@ -65,6 +75,8 @@ func fakeInit(args []string) int {
 	return 0
 }
 
+var backendTypePattern = regexp.MustCompile(`backend\s+"([^"]+)"`)
+
 func fakePlan(args []string) int {
 	for _, arg := range args {
 		if path, ok := strings.CutPrefix(arg, "-out="); ok {
@@ -76,6 +88,10 @@ func fakePlan(args []string) int {
 		fmt.Println(`{"type":"planned_change","change":{"resource":{"addr":"random_pet.cluster"},"action":"create"}}`)
 		fmt.Println(`{"type":"change_summary","changes":{"add":1,"change":0,"remove":0,"operation":"plan"}}`)
 		return 2
+	case "locked":
+		fmt.Println(`{"type":"diagnostic","diagnostic":{"severity":"error","summary":"Error acquiring the state lock",` +
+			`"detail":"Lock Info:\n  ID: 7b7e33cb\n  Path: acme-state/acme-prod/terraform.tfstate"}}`)
+		return 1
 	case "error":
 		fmt.Println(`{"type":"diagnostic","diagnostic":{"severity":"error","summary":"No valid credential sources found"}}`)
 		return 1
